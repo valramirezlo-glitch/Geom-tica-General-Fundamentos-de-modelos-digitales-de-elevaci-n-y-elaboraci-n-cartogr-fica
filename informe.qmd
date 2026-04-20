@@ -1,0 +1,249 @@
+---
+title: "Fundamentos de modelos digitales de elevación y elaboración cartográfica"
+author: "Gabriela Caro,Valentina Ramírez, Santiago Rodríguez, Raúl Andrés Posada"
+date: today
+format:
+  html:
+    toc: true
+    number-sections: true
+    theme: cosmo
+  pdf:
+    toc: true
+    toc-title: "Contenido"
+    number-sections: true
+    documentclass: scrreprt
+    geometry:
+      - top=25mm
+      - left=25mm
+      - right=25mm
+      - bottom=25mm
+---
+
+# Inicialización del entorno
+
+```{python}
+#1. Improtación de librerías 
+import ee
+import folium 
+from IPython.display import display, IFrame
+#2. Inicializar el proyecto 
+ee.Initialize(project="ee-valramirezlo")
+print("Google Earth Engine se ha inicializado con éxito!")
+```
+
+# Generación de modelos digitales de elevación (MDE) mediante interpolación 
+
+## Captura de datos altimétricos en Google Earth 
+
+El primer paso desde el software QGIS consiste en cargar el mapa base `Esri.WorldImagery` desde el panel de `XYZ Tiles` en el **Navegador**. Es importante verificar previamente que el sistema de coordenadas del proyecto corresponda al EPSG:4326. 
+
+A continuación, se procede a crear una nueva capa `Shapefile` llamada `limite_sabana_bogota.shp`. A esta capa se le asigna una geometría de tipo polígono y se le agrega un campo de atributos denominado `nombre`, el cual se configura como tipo texto con una capacidad de 80 caracteres. 
+
+Luego, utilizando las herramientas de digitalización, se dibuja un polígono sobre Bogotá que incluye la interacción de los límites de la ciudad con el borde montañoso. El resultado final de esta delimitación se puede observar en la Figura 1.
+
+![Interfaz de QGIS](/figuras/figura1.jpeg){width=100%}
+
+*Figura 1: Interfaz de QGIS con el mapa base `Esri.WorldImagery` y el polígono correspondiente al límite de la Sabana de Bogotá.*
+
+Posteriormente, como se evidencia en la Figura 2, se carga la capa `limite_sabana_bogota.shp` en la aplicación Google Earth Pro. El propósito de este paso es visualizar el área de estudio y trazar una ruta que cubra el polígono en su totalidad.
+
+![Interfaz de Google Earth Pro con la ruta trazada sobre el polígono correspondiente al límite de la Sabana de Bogotá.](/figuras/figura2.jpeg){width=100%}
+
+*Figura 2: Captura de pantalla de la interfaz de Google Earth Pro mostrando la ruta trazada sobre el polígono límite de la Sabana de Bogotá.*
+
+## Conversión de formato y asignación de elevación 
+
+Utilizando la utilidad en línea GPS Visualizer, se procesa el archivo .kmz (`puntos_elevacion_bogota`) generado previamente en Google Earth Pro. Este procedimiento permite no solo convertir el formato de la ruta, sino fundamentalmente extraer y asignar los valores de altitud a cada vértice del trazado.
+
+## Importación y geoprocesamiento en QGIS
+
+Una vez instalado y activado el complemento *GPX Segment Importer* en QGIS, se procede a cargar el archivo resultante de la conversión (formato .gpx). Esta acción genera una capa vectorial de líneas que refleja con exactitud el trazado espacial de la ruta sobre el polígono de estudio, tal como se observa en la Figura 3. Luego, la capa vectorial es trnasformada en puntos independientes para habilitar la interpolación espacial. El vector de salida se define como `puntos_elevacion_bogota.shp`.
+
+![Interfaz de QGIS con el trazo de la ruta sobre el polígono.](/figuras/figura3.jpeg){width=100%}
+
+*Figura 3: Captura de pantalla de la interfaz de QGIS mostrando la capa vectorial de la ruta importada sobre el polígono.*
+
+Tal como se observa en la Figura 4, el producto que se obtiene es un *shapefile* de puntos que ya cuentan con información tridimensional (elevación).
+
+![Interfaz de QGIS con el trazo de la ruta con los puntos sobre el polígono.](/figuras/figura4.jpeg){width=100%}
+
+*Figura 4: Interfaz de QGIS mostrando la capa de la ruta importada con los puntos sobre el polígono y su respectiva tabla de atributos.*
+
+## Proyección de las capas al EPSG:9377
+
+El siguiente paso consiste en reproyectar las coordenadas del sistema EPSG:4326 al EPSG:9377. Este proceso se aplica a las capas vectoriales de los puntos y del polígono, mientras que el mapa base se adapta automáticamente en la vista del proyecto.
+
+## Interpolación espacial y generación del Modelo Digital de Elevación (DEM)
+
+Para estimar los valores continuos de altitud en toda el área, se comienza aplicando el método de interpolación Ponderación Inversa a la Distancia (IDW). En este geoproceso, se selecciona la capa de puntos como entrada y su campo de elevación como el valor a interpolar. Además, se limita la extensión del resultado usando la capa `limite_sabana_bogota_9377.shp` y se define un tamaño de celda de 30 metros para el ráster de salida.
+
+Como se evidencia en la Figura 5, el mapa resultante aparece por defecto en escala de grises, haciendo necesario redefinir su rampa de colores para poder interpretar la topografía adecuadamente.
+
+![Interfaz de QGIS con el mapa de interpolación en escala de grises.](/figuras/figura5.jpeg){width=100%}
+
+*Figura 5: Interfaz de QGIS mostrando el resultado inicial de la interpolación IDW en escala de grises.*
+
+Al cambiar el estilo y aplicar el catálogo de colores *Topography* (ver Figura 6), los colores se vinculan a rangos de altura específicos, facilitando la lectura visual del terreno. 
+
+En este caso, las áreas coloreadas de negro, naranja y amarillo indican una mayor altitud, contrastando con las zonas en tonos azules y verdes. Siguiendo este orden de ideas, es posible notar que el costado derecho del polígono, que abarca parte de las montañas, muestra colores cálidos y oscuros (elevaciones por encima de los 2.500 - 3.000 m s. n. m.). Ocurre lo opuesto en la sección que cubre la ciudad, donde predominan los tonos verdes y azules, correspondientes a zonas más bajas (entre 2.000 y 2.500 m s. n. m.).
+
+![Interfaz de QGIS con el mapa de interpolación en escala de colores, asociados a su elevación.](/figuras/figura6.jpeg){width=100%}
+
+*Figura 6: Interfaz de QGIS con el mapa de interpolación clasificado según su elevación.*
+
+## Diseño y composición cartográfica 
+
+Finalmente, se realizan los ajustes de diseño necesarios para generar una composición cartográfica formal, la cual es exportada como el producto definitivo del Modelo Digital de Elevación (ver Figura 7).
+
+![Composición cartográfica final del MDE.](/figuras/mapa_MDE1.pdf){width=100%}
+
+*Figura 7: Composición cartográfica finalizada y exportada del Modelo Digital de Elevación.*
+
+## Modelo de sombras (Hillshade)
+
+A partir del MDE `mde_idw_sabana_bogota_9377.tif`, se calcula un mapa de relieve sombreado (*Hillshade*). Este producto cartográfico permite resaltar las características morfológicas y la rugosidad del terreno mediante la simulación de iluminación solar (ver Figura 8).
+
+![Interfaz de QGIS con el modelo de sombras (Hillshade).](/figuras/figura8.jpeg){width=100%}
+
+*Figura 8: Interfaz de QGIS mostrando el modelo de sombras generado a partir de la interpolación.*
+
+## Optimización del MDE mediante herramientas de SAGA
+
+Debido a que los puntos topográficos capturados se concentran principalmente en los sectores montañosos (Cerros Orientales y macizo de Monserrate) y son escasos en la planicie de la Sabana de Bogotá, el algoritmo alcanza su límite de búsqueda en zonas llanas. Al no existir un gradiente altitudinal representativo en estas áreas, se genera un sesgo en la continuidad de la superficie.
+
+Por otro lado, el método IDW asume que la influencia de un punto decae en función de la distancia. Debido al parámetro de potencia, la ponderación espacial disminuye drásticamente, lo que impide obtener una superficie suave entre los puntos muestreados. Esto explica la presencia de artefactos visuales conocidos como "ojos de buey" en el mapa de color y de picos irregulares en el modelo de sombras. Para mitigar estos errores y suavizar la superficie, se propone la optimización del MDE mediante algoritmos avanzados de la librería SAGA.
+
+Para mitigar las limitaciones mencionadas, se emplea el software SAGA GIS como alternativa. En este entorno, se cargan los archivos *shapefile* `puntos_elevacion_bogota_9377.shp` y `limite_sabana_bogota_9377.shp` con el objetivo de aplicar el algoritmo *Multilevel B-Splines*. Este método minimiza la varianza local de la superficie, convirtiéndose en la opción óptima para interpolar datos distribuidos en transectos o perfiles aislados.
+
+En la Figura 9 se presenta el resultado cartográfico de esta interpolación. Como se puede apreciar, el ráster generado ofrece una representación mucho más suavizada de la topografía, eliminando los gradientes artificiales (efecto de "ojos de buey") producidos por el IDW y extrapolando los valores de manera coherente hacia las zonas con vacíos de información.
+
+![Mapa elaborado en SAGA mediante el algoritmo Multilevel B-Splines.](/figuras/mapa2.jpeg){width=100%}
+
+*Figura 9: Resultado de la interpolación Multilevel B-Splines para la Sabana de Bogotá en SAGA GIS.*
+
+## Modelo de sombras (Hillshade) derivado de B-Splines
+
+Utilizando como base el MDE generado en SAGA (`mde_bspline_sabana_bogota_9377.tif`), se procede a calcular un nuevo modelo de sombras (*Hillshade*) en QGIS. Este proceso permite validar la continuidad de la superficie y la ausencia de picos artificiales (ver Figura 10).
+
+![Interfaz de QGIS con el modelo de sombras (Hillshade).](/figuras/figura10.jpeg){width=100%}
+
+*Figura 10: Interfaz de QGIS con el modelo de sombras generado a partir de la interpolación de B-Splines.*
+
+Como se observa en la Figura 11, el proceso finaliza con la composición cartográfica que integra el MDE de SAGA y su respectiva capa de sombras. Para mejorar la percepción del relieve, se aplicó una transparencia del 40% a la capa de sombras, logrando un efecto de profundidad visual sobre la escala de colores altimétrica.
+
+![Mapa final en QGIS integrando MDE y sombras.](/figuras/mapa3.pdf){width=100%}
+
+*Figura 11: Composición cartográfica final del MDE optimizado y su correspondiente relieve sombreado.*
+
+# Exportación de MDE SRTM desde GEE y generación de capas de sombras, pendiente y aspecto 
+
+```{python}
+#1. Importación de librerias
+import ee
+import os
+import urllib.request
+import zipfile
+
+#2. Cargar MDE y área de descarga 
+srtm = ee.Image("USGS/SRTMGL1_003")
+#Definir punto y área de interés
+unal_punto = ee.Geometry.Point([-74.084, 4.638])
+roi_bogota = unal_punto.buffer(15000).bounds ()
+
+#3. Configuración de rutas locales 
+directorio_salida = "data_heavy/raster"
+os.makedirs(directorio_salida, exist_ok=True)
+#Archivo temporal donde estará el ZIP que nos envía a Google 
+ruta_zip = os.path.join(directorio_salida, "mde_bogota_temp.zip")
+
+#4.Petición nativa a Earth Engine 
+print("Solicitando el enlace de descarga a los servidores de Google...")
+
+# getDownloadURL() es el método nativo de la API de EE.
+# Empaqueta el recorte a 30m en un archivo comprimido.
+url_descarga = srtm.getDownloadURL({
+    'name': 'mde_bogota_srtm',
+    'scale': 30,                 
+    'crs': 'EPSG:4326',
+    'region': roi_bogota.getInfo(),
+    'filePerBand': False
+})
+
+print("Enlace generado. Iniciando descarga...")
+
+#5. Descarga y extracción automática 
+#Descargar el archivo ZIP desde la URL generada 
+urllib.request.urlretrieve(url_descarga, ruta_zip)
+
+print("Descarga finalizada. Descomprimiendo el archivo GeoTIFF...")
+
+with zipfile.ZipFile(ruta_zip, 'r') as zip_ref:
+    # Obtenemos el nombre del archivo que Google metió en el ZIP
+    # Probablemente: "mde_bogota_srtm.elevation.tif"
+    nombre_original_ee = zip_ref.namelist()[0]
+    
+    # Extraemos el contenido
+    zip_ref.extractall(directorio_salida)
+
+# Definimos las rutas para el renombrado
+ruta_antigua = os.path.join(directorio_salida, nombre_original_ee)
+ruta_nueva = os.path.join(directorio_salida, "mde_bogota_srtm_elevation.tif")
+
+# Ejecutamos el cambio de nombre en el sistema de archivos
+if os.path.exists(ruta_antigua):
+    os.replace(ruta_antigua, ruta_nueva)
+
+# Limpieza del disco: borramos el ZIP porque ya tenemos el .tif
+os.remove(ruta_zip)
+
+print(f"\nPROCESO COMPLETADO CON ÉXITO")
+print(f"El MDE de Bogotá ha sido renombrado a: {ruta_nueva}")
+```
+
+```{python}
+from osgeo import gdal 
+import rasterio 
+from rasterio.plot import show
+import matplotlib.pyplot as plt
+
+#1. Configurar rutas y reproyección (EPSG:9377)
+# Definimos los archivos de entrada y salida
+ruta_mde_4326 = "data_heavy/raster/mde_bogota_srtm_elevation.tif"
+ruta_mde_9377 = "data_heavy/raster/mde_bogota_9377_py.tif"
+
+# Se captura el objeto 'ds_warp' para asegurar su cierre posterior.
+ds_warp = gdal.Warp(ruta_mde_9377, ruta_mde_4326, dstSRS="EPSG:9377")
+
+# Se iguala a None para cerrar el puntero de C++, forzar la escritura a disco
+# y liberar el archivo para que otros procesos (como DEMProcessing) puedan abrirlo.
+ds_warp = None
+
+#2. Calcular productos cartográficos (pendiente, orientación y sombreado)
+ruta_pendiente = "data_heavy/raster/mde_bogota_slope_py.tif"
+ruta_orientacion = "data_heavy/raster/mde_bogota_aspect_py.tif"
+ruta_sombreado = "data_heavy/raster/mde_bogota_hillshade_py.tif"
+
+#Pendiente: Calculada sobre el ráster proyectado en metros.
+ds_slope = gdal.DEMProcessing(ruta_pendiente, ruta_mde_9377, "slope")
+ds_slope = None # Liberar memoria y cerrar archivo
+
+#Orientación: Determina la dirección cardinal de las laderas.
+ds_aspect = gdal.DEMProcessing(ruta_orientacion, ruta_mde_9377, "aspect")
+ds_aspect = None
+
+#Sombreado (Hillshade): Modelo de iluminación con Azimut 315° y Altitud 45°.
+ds_hill = gdal.DEMProcessing(ruta_sombreado, ruta_mde_9377, "hillshade", azimuth=315, altitude=45)
+ds_hill = None # Liberar memoria y cerrar archivo
+
+#3. Renderizar y visualizar 
+fig, ax = plt.subplots(figsize=(10, 10))
+
+with rasterio.open(ruta_mde_9377) as mde_src, rasterio.open(ruta_sombreado) as hill_src:
+    show(hill_src, ax=ax, cmap='Greys_r')
+    show(mde_src, ax=ax, cmap='terrain', alpha=0.4)
+    ax.set_title("Relieve sombreado y elevación - Bogotá (Python/GDAL)")
+    ax.set_axis_off() 
+    plt.show()
+
+```
+
